@@ -3,15 +3,15 @@
 #
 --- a/VDF.GUI/ViewModels/MainWindowVM.cs
 +++ b/VDF.GUI/ViewModels/MainWindowVM.cs
-@@ -1512,6 +1512,7 @@
+@@ -1715,6 +1715,7 @@
  				}
  			}
  
 +			/* Do not download FFmpeg automatically.
- 			if ((SettingsFile.Instance.UseNativeFfmpegBinding && !ScanEngine.NativeFFmpegExists) ||
- 				(!SettingsFile.Instance.UseNativeFfmpegBinding && !ScanEngine.FFmpegExists) ||
- 				!ScanEngine.FFprobeExists) {
-@@ -1531,6 +1532,7 @@
+ 			bool nativeMissing = SettingsFile.Instance.UseNativeFfmpegBinding && !ScanEngine.NativeFFmpegExists;
+ 			if (nativeMissing && Core.FFTools.FFmpegNative.NativeLibraryVersions.FindMismatch() is { } mismatch) {
+ 				// FFmpeg of another version is there (an update to a newer FFmpeg binding):
+@@ -1741,6 +1742,7 @@
  				await MessageBoxService.Show(GetRequiredFfmpegPackage(CoreUtils.CurrentFolder));
  				return;
  			}
@@ -19,3 +19,15 @@
  			if (!ScanEngine.FFprobeExists) {
  				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
  					await MessageBoxService.Show(App.Lang["Message.FFprobeMissingWithHint"]);
+--- a/VDF.GUI/Views/MainWindow.xaml.cs
++++ b/VDF.GUI/Views/MainWindow.xaml.cs
+@@ -361,7 +361,8 @@
+ 		void MainWindow_Startup(object? sender, ControlledApplicationLifetimeStartupEventArgs e) {
+ 			var vm = ApplicationHelpers.MainWindowDataContext;
+ 			vm.NotifyStartupSettingsError();
+-			vm.NotifyNativeFfmpegMismatch();
++			// Do not offer to download FFmpeg in the Docker container.
++			//vm.NotifyNativeFfmpegMismatch();
+ 			vm.LoadDatabase();
+ 			vm.RestoreBackupScanResults();
+ 		}

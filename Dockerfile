@@ -10,18 +10,20 @@ ARG DOCKER_IMAGE_VERSION=
 # Define software versions.
 ARG VIDEO_DUPLICATE_FINDER_COMMIT_SHA=
 #ARG VIDEO_DUPLICATE_FINDER_VERSION=4.1.x-${VIDEO_DUPLICATE_FINDER_COMMIT_SHA}
-ARG VIDEO_DUPLICATE_FINDER_VERSION=4.1.1
-ARG FFMPEG_VERSION=8.0.3
+ARG VIDEO_DUPLICATE_FINDER_VERSION=4.2.1
+ARG FFMPEG_VERSION=9.1
+ARG ONNXRUNTIME_VERSION=1.32.0
 
 # Define software download URLs.
 ARG VIDEO_DUPLICATE_FINDER_URL=https://github.com/0x90d/videoduplicatefinder/archive/${VIDEO_DUPLICATE_FINDER_COMMIT_SHA:-v${VIDEO_DUPLICATE_FINDER_VERSION}}.tar.gz
 ARG FFMPEG_URL=https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz
+ARG ONNXRUNTIME_URL=https://github.com/microsoft/onnxruntime/archive/refs/tags/v${ONNXRUNTIME_VERSION}.tar.gz
 
 # Get Dockerfile cross-compilation helpers.
 FROM --platform=$BUILDPLATFORM tonistiigi/xx AS xx
 
 # Build Video Duplicate Finder.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS vdf
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS vdf
 ARG TARGETPLATFORM
 ARG VIDEO_DUPLICATE_FINDER_URL
 ARG VIDEO_DUPLICATE_FINDER_VERSION
@@ -31,7 +33,7 @@ RUN /build/build.sh "$VIDEO_DUPLICATE_FINDER_URL" "$VIDEO_DUPLICATE_FINDER_VERSI
 RUN xx-verify /tmp/vdf-install/VDF.GUI
 
 # Build FFmpeg.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS ffmpeg
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS ffmpeg
 ARG TARGETPLATFORM
 ARG FFMPEG_URL
 COPY --from=xx / /
@@ -43,8 +45,17 @@ RUN xx-verify \
     /tmp/ffmpeg-install/usr/bin/ffprobe \
     /tmp/ffmpeg-install/usr/lib/lib*.so.*
 
+# Build ONNX Runtime.
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS onnxruntime
+ARG TARGETPLATFORM
+ARG ONNXRUNTIME_URL
+COPY --from=xx / /
+COPY src/onnxruntime /build
+RUN /build/build.sh "$ONNXRUNTIME_URL"
+RUN xx-verify /tmp/onnxruntime-install/usr/lib/libonnxruntime*.so*
+
 # Pull base image.
-FROM jlesage/baseimage-gui:alpine-3.24-v4.15.4
+FROM jlesage/baseimage-gui:alpine-3.25-v4.15.4
 
 ARG TARGETARCH
 ARG VIDEO_DUPLICATE_FINDER_VERSION
@@ -58,6 +69,7 @@ RUN \
     [ "${TARGETARCH:-amd64}" = "amd64" ] && _onevpl=libvpl || _onevpl=; \
     add-pkg \
         gtk+3.0 \
+        harfbuzz \
         icu-libs \
         libice \
         libsm \
@@ -75,8 +87,6 @@ RUN \
         jq \
         # Need for the `sponge` tool.
         moreutils \
-        # ONNX Runtime for AI matching.
-        onnxruntime \
         && \
     # Fix for pcmanfm using "tab-new" icon, missing in Adwaita and hicolor themes.
     add-pkg mate-icon-theme && \
@@ -101,6 +111,7 @@ COPY --from=ffmpeg /tmp/ffmpeg-install/usr/bin/ffmpeg /usr/bin/ffmpeg
 COPY --from=ffmpeg /tmp/ffmpeg-install/usr/bin/ffplay /usr/bin/ffplay
 COPY --from=ffmpeg /tmp/ffmpeg-install/usr/bin/ffprobe /usr/bin/ffprobe
 COPY --from=ffmpeg /tmp/ffmpeg-install/usr/lib /usr/lib
+COPY --from=onnxruntime /tmp/onnxruntime-install/usr/lib/ /usr/lib/
 
 # Set internal environment variables.
 RUN \

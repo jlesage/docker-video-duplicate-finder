@@ -4,16 +4,16 @@
 #
 --- a/VDF.Core/AI/AiComponents.cs
 +++ b/VDF.Core/AI/AiComponents.cs
-@@ -65,7 +65,7 @@
- 		static readonly object resolverLock = new();
+@@ -136,7 +136,7 @@
  
  		public static AiComponentsState GetState() {
+ 			if (!IsSupported) return AiComponentsState.Unsupported;
 -			bool runtime = FindRuntimeLibrary() != null && HasCurrentRuntimeVersion();
 +			bool runtime = IsRuntimeAvailable();
  			bool model = File.Exists(ModelPath);
  			if (runtime && model) return AiComponentsState.Ready;
  			if (runtime) return AiComponentsState.ModelMissing;
-@@ -94,8 +94,22 @@
+@@ -172,8 +172,22 @@
  			catch { return false; }
  		}
  
@@ -38,13 +38,10 @@
  			try {
  				if (!Directory.Exists(AiFolder)) return null;
  				// Windows: onnxruntime.dll — Linux: libonnxruntime.so.<ver> — macOS: libonnxruntime.<ver>.dylib
-@@ -112,6 +126,25 @@
- 					.FirstOrDefault();
- 			}
- 			catch { return null; }
-+		}
-+
-+		/// <summary>
+@@ -193,6 +207,25 @@
+ 		}
+ 
+ 		/// <summary>
 +		/// System-installed ONNX Runtime (musl-friendly Alpine package, distro lib, etc.).
 +		/// </summary>
 +		static string? FindSystemRuntimeLibrary() {
@@ -61,16 +58,21 @@
 +					return path;
 +			}
 +			return null;
- 		}
- 
- 		/// <summary>
-@@ -151,14 +184,12 @@
- 			return (new Uri($"https://github.com/microsoft/onnxruntime/releases/download/v{RuntimeVersion}/{file}"), file);
++		}
++
++		/// <summary>
+ 		/// Routes the Managed wrapper's "onnxruntime" DllImport to the downloaded library.
+ 		/// Must run before the first OnnxRuntime native call (OnnxEmbedder does so).
+ 		/// SetDllImportResolver may only be called once per assembly, hence the guard.
+@@ -311,16 +344,14 @@
+ 			};
  		}
  
 -		/// <summary>Downloads whatever is missing (runtime and/or model). Safe to call when Ready.</summary>
 +		/// <summary>Downloads the AI model when missing. ONNX Runtime is not downloaded (system lib).</summary>
  		public static async Task DownloadAsync(IProgress<AiDownloadProgress>? progress, CancellationToken token) {
+ 			if (!IsSupported)
+ 				throw new PlatformNotSupportedException(UnsupportedMessage);
  			Directory.CreateDirectory(AiFolder);
  			using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
  
@@ -80,4 +82,4 @@
 +			var downloads = new List<Func<CancellationToken, Task>>(1);
  			if (!File.Exists(ModelPath))
  				downloads.Add(ct => DownloadModelAsync(http, progress, ct));
- 			// The two archives come from different hosts (onnxruntime GitHub release vs
+ 			// Both at once shortens the first-use wait. Consumers already key progress off

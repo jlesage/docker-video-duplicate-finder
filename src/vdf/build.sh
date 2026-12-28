@@ -28,7 +28,7 @@ fi
 apk --no-cache add \
     curl \
     patch \
-    dotnet10-sdk \
+    dotnet11-sdk \
 
 #
 # Download sources.
@@ -77,3 +77,10 @@ log "Building Video Duplicate Finder..."
         -p:VersionPrefix="$VIDEO_DUPLICATE_FINDER_VERSION" \
         -o /tmp/vdf-install
 )
+
+# The bundled libHarfBuzzSharp.so embeds HarfBuzz and its hb_* symbols collide
+# with the system HarfBuzz loaded by FreeType. HarfBuzzSharp can use the system
+# library through this name.
+log "Using system HarfBuzz..."
+rm -f /tmp/vdf-install/libHarfBuzzSharp.so
+ln -s /usr/lib/libharfbuzz.so.0 /tmp/vdf-install/libHarfBuzzSharp.so
